@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PSX Screener</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+
+<nav class="navbar">
+  <a class="nav-brand" href="/"><span>PSX</span> Dashboard</a>
+  <div class="nav-links">
+    <a href="/">Market</a>
+    <a href="/screener">Screener</a>
+    <a href="/watchlist">Watchlist</a>
+  </div>
+  <div class="nav-right">
+    <span class="status-badge closed">Market Closed</span>
+    <span class="clock"></span>
+  </div>
+</nav>
+
+<main class="container">
+  <div class="page-title">Stock Screener</div>
+
+  <div class="screener-layout">
+
+    <!-- Filter sidebar -->
+    <div class="filter-panel card">
+      <div class="card-title">Filters</div>
+
+      <div class="filter-group">
+        <span class="filter-label">Change % Range</span>
+        <div class="filter-row">
+          <input type="number" id="f-chg-min" placeholder="Min" step="0.1">
+          <span>to</span>
+          <input type="number" id="f-chg-max" placeholder="Max" step="0.1">
+        </div>
+      </div>
+
+      <div class="filter-group">
+        <span class="filter-label">Volume (min)</span>
+        <div class="filter-row">
+          <input type="number" id="f-vol-min" placeholder="e.g. 500000" step="100000">
+        </div>
+      </div>
+
+      <div class="filter-group">
+        <span class="filter-label">RSI Range</span>
+        <div class="filter-row">
+          <input type="number" id="f-rsi-min" placeholder="Min" min="0" max="100">
+          <span>to</span>
+          <input type="number" id="f-rsi-max" placeholder="Max" min="0" max="100">
+        </div>
+        <div style="font-size:11px;color:var(--muted);margin-top:4px">
+          Oversold &lt;30 · Overbought &gt;70
+        </div>
+      </div>
+
+      <div class="filter-group">
+        <span class="filter-label">vs 50-day MA</span>
+        <div class="filter-row">
+          <select id="f-ma50">
+            <option value="">Any</option>
+            <option value="above">Above MA50</option>
+            <option value="below">Below MA50</option>
+          </select>
+        </div>
+      </div>
+
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px">
+        <button id="btn-screen" class="btn btn-primary" style="flex:1">Screen</button>
+        <button id="btn-reset"  class="btn btn-ghost"   style="flex:1">Reset</button>
+      </div>
+
+      <div style="margin-top:16px;padding-top:12px;border-top:1px solid var(--border)">
+        <div class="card-title">Quick Presets</div>
+        <div style="display:flex;flex-direction:column;gap:6px">
+          <button class="btn btn-ghost" data-preset="oversold"  style="text-align:left;font-size:12px">RSI Oversold (&lt;30)</button>
+          <button class="btn btn-ghost" data-preset="overbought" style="text-align:left;font-size:12px">RSI Overbought (&gt;70)</button>
+          <button class="btn btn-ghost" data-preset="gainers"   style="text-align:left;font-size:12px">Top Gainers (&gt;2%)</button>
+          <button class="btn btn-ghost" data-preset="losers"    style="text-align:left;font-size:12px">Top Losers (&lt;-2%)</button>
+          <button class="btn btn-ghost" data-preset="above-ma"  style="text-align:left;font-size:12px">Above MA50</button>
+          <button class="btn btn-ghost" data-preset="highvol"   style="text-align:left;font-size:12px">High Volume (&gt;1M)</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Results -->
+    <div>
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">
+        <div id="result-count" style="color:var(--muted);font-size:13px">—</div>
+        <div style="font-size:11px;color:var(--muted)">Click headers to sort · Click row to view stock</div>
+      </div>
+
+      <div class="card" style="overflow-x:auto">
+        <table class="data-table" id="screener-table">
+          <thead>
+            <tr>
+              <th data-col="symbol">Symbol <span class="sort-arrow">▼</span></th>
+              <th data-col="name">Name <span class="sort-arrow"></span></th>
+              <th data-col="sector">Sector <span class="sort-arrow"></span></th>
+              <th data-col="current" class="r">Price <span class="sort-arrow"></span></th>
+              <th data-col="change_pct" class="r">Change % <span class="sort-arrow"></span></th>
+              <th data-col="volume" class="r">Volume <span class="sort-arrow"></span></th>
+              <th data-col="rsi" class="r">RSI <span class="sort-arrow"></span></th>
+              <th class="r">MA50</th>
+            </tr>
+          </thead>
+          <tbody id="screener-body">
+            <tr class="loading-row"><td colspan="8"><span class="spinner"></span></td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div style="font-size:11px;color:var(--muted);margin-top:8px">
+        * RSI and MA50 computed from available daily history. Screener refreshes every 5 min.
+      </div>
+    </div>
+  </div>
+</main>
+
+<script src="/static/app.js"></script>
+<script>
+let _rows   = [];
+let _sortCol = 'symbol';
+let _sortDir = 1;
+
+function renderRows(rows) {
+  const tbody = document.getElementById('screener-body');
+  if (!rows.length) {
+    tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:32px">No stocks match the current filters</td></tr>';
+    return;
+  }
+  tbody.innerHTML = rows.map(r => {
+    const cls    = colorClass(r.change_pct);
+    const ma50pos = r.above_ma50 === true ? '<span class="badge badge-green">▲</span>'
+                  : r.above_ma50 === false ? '<span class="badge badge-red">▼</span>'
+                  : '—';
+    const rsiVal  = r.rsi != null ? r.rsi.toFixed(1) : '—';
+    const rsiCls  = r.rsi < 30 ? 'pos' : r.rsi > 70 ? 'neg' : '';
+    return `<tr onclick="location.href='/stock/${r.symbol}'" style="cursor:pointer">
+      <td><a href="/stock/${r.symbol}" onclick="event.stopPropagation()">${r.symbol}</a></td>
+      <td style="color:var(--muted);max-width:150px;overflow:hidden;text-overflow:ellipsis">${r.name || '—'}</td>
+      <td style="color:var(--muted);font-size:12px;max-width:110px;overflow:hidden;text-overflow:ellipsis">${r.sector || '—'}</td>
+      <td class="r">${pkr(r.current)}</td>
+      <td class="r ${cls}">${fmtPct(r.change_pct)}</td>
+      <td class="r">${fmtVol(r.volume)}</td>
+      <td class="r ${rsiCls}">${rsiVal}</td>
+      <td class="r">${ma50pos}</td>
+    </tr>`;
+  }).join('');
+}
+
+function buildQuery() {
+  const params = new URLSearchParams();
+  const add = (id, key) => {
+    const v = document.getElementById(id).value.trim();
+    if (v !== '') params.set(key, v);
+  };
+  add('f-chg-min', 'change_pct_min');
+  add('f-chg-max', 'change_pct_max');
+  add('f-vol-min', 'vol_min');
+  add('f-rsi-min', 'rsi_min');
+  add('f-rsi-max', 'rsi_max');
+  const ma50 = document.getElementById('f-ma50').value;
+  if (ma50) params.set('ma50', ma50);
+  params.set('sort', _sortCol);
+  params.set('dir',  _sortDir === 1 ? 'asc' : 'desc');
+  return params.toString();
+}
+
+async function runScreener() {
+  document.getElementById('screener-body').innerHTML =
+    '<tr class="loading-row"><td colspan="8"><span class="spinner"></span></td></tr>';
+  document.getElementById('result-count').textContent = 'Screening…';
+  const { data, count } = await api(`/api/screener?${buildQuery()}`);
+  _rows = data;
+  document.getElementById('result-count').textContent =
+    `${count} stock${count !== 1 ? 's' : ''} match`;
+  renderRows(_rows);
+}
+
+document.getElementById('btn-screen').addEventListener('click', runScreener);
+
+document.getElementById('btn-reset').addEventListener('click', () => {
+  ['f-chg-min','f-chg-max','f-vol-min','f-rsi-min','f-rsi-max'].forEach(id => {
+    document.getElementById(id).value = '';
+  });
+  document.getElementById('f-ma50').value = '';
+  runScreener();
+});
+
+// Presets
+const PRESETS = {
+  oversold:   { 'f-rsi-max': 30 },
+  overbought: { 'f-rsi-min': 70 },
+  gainers:    { 'f-chg-min': 2 },
+  losers:     { 'f-chg-max': -2 },
+  'above-ma': { 'f-ma50': 'above' },
+  highvol:    { 'f-vol-min': 1000000 },
+};
+document.querySelectorAll('[data-preset]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    ['f-chg-min','f-chg-max','f-vol-min','f-rsi-min','f-rsi-max'].forEach(id => {
+      document.getElementById(id).value = '';
+    });
+    document.getElementById('f-ma50').value = '';
+    const preset = PRESETS[btn.dataset.preset] || {};
+    for (const [id, val] of Object.entries(preset)) {
+      if (id === 'f-ma50') document.getElementById(id).value = val;
+      else document.getElementById(id).value = val;
+    }
+    runScreener();
+  });
+});
+
+// Sortable columns
+document.querySelectorAll('#screener-table th[data-col]').forEach(th => {
+  th.addEventListener('click', () => {
+    const col = th.dataset.col;
+    if (_sortCol === col) _sortDir *= -1; else { _sortCol = col; _sortDir = 1; }
+    document.querySelectorAll('#screener-table th').forEach(h => {
+      h.classList.remove('sorted');
+      const arrow = h.querySelector('.sort-arrow');
+      if (arrow) arrow.textContent = '';
+    });
+    th.classList.add('sorted');
+    const arrow = th.querySelector('.sort-arrow');
+    if (arrow) arrow.textContent = _sortDir === 1 ? '▲' : '▼';
+    runScreener();
+  });
+});
+
+// Check for URL sector filter
+const urlParams = new URLSearchParams(location.search);
+if (urlParams.has('sector')) {
+  // Could add sector filter input — for now just run default
+}
+
+// Initial load
+runScreener();
+api('/api/status').then(d => updateStatusBadge(d.status)).catch(() => {});
+</script>
+</body>
+</html>

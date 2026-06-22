@@ -1,0 +1,555 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PSX Stock Detail</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <style>
+    .stock-header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+      margin-bottom: 16px;
+    }
+    .stock-header-left h1 {
+      font-size: 26px; font-weight: 700; line-height: 1;
+    }
+    .stock-header-left .stock-name {
+      color: var(--muted); font-size: 14px; margin-top: 4px;
+    }
+    .stock-header-right { text-align: right; }
+    .price-main {
+      font-size: 30px; font-weight: 700;
+      font-variant-numeric: tabular-nums; line-height: 1;
+    }
+    .price-change {
+      font-size: 16px; font-weight: 600;
+      font-variant-numeric: tabular-nums; margin-top: 4px;
+    }
+    .chart-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    .sub-chart { margin-top: 4px; border-top: 1px solid var(--border); padding-top: 4px; }
+    .sub-chart-label {
+      font-size: 11px; font-weight: 600; text-transform: uppercase;
+      color: var(--muted); padding: 4px 0;
+    }
+    .detail-layout {
+      display: grid;
+      grid-template-columns: 1fr 300px;
+      gap: 16px;
+      align-items: start;
+    }
+    @media (max-width: 900px) {
+      .detail-layout { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+
+<nav class="navbar">
+  <a class="nav-brand" href="/"><span>PSX</span> Dashboard</a>
+  <div class="nav-links">
+    <a href="/">Market</a>
+    <a href="/screener">Screener</a>
+    <a href="/watchlist">Watchlist</a>
+  </div>
+  <div class="nav-right">
+    <span class="status-badge closed">Market Closed</span>
+    <span class="clock"></span>
+  </div>
+</nav>
+
+<main class="container">
+
+  <!-- Header -->
+  <div class="stock-header">
+    <div class="stock-header-left">
+      <h1 id="sym-symbol">—</h1>
+      <div class="stock-name" id="sym-name">Loading…</div>
+      <div style="margin-top:8px;display:flex;gap:8px;align-items:center">
+        <span id="sym-sector" class="badge badge-blue" style="display:none"></span>
+        <button id="btn-watchlist" class="btn btn-ghost" style="font-size:12px;padding:4px 10px">+ Watchlist</button>
+      </div>
+    </div>
+    <div class="stock-header-right">
+      <div class="price-main" id="sym-price">—</div>
+      <div class="price-change neu" id="sym-change">—</div>
+    </div>
+  </div>
+
+  <div class="detail-layout">
+
+    <!-- Chart column -->
+    <div>
+      <!-- Chart toolbar -->
+      <div class="card" style="margin-bottom:16px">
+        <div class="chart-toolbar">
+          <div class="tf-group" id="tf-group">
+            <button class="tf-btn" data-tf="1D">1D</button>
+            <button class="tf-btn active" data-tf="1M">1M</button>
+            <button class="tf-btn" data-tf="3M">3M</button>
+            <button class="tf-btn" data-tf="1Y">1Y</button>
+            <button class="tf-btn" data-tf="ALL">All</button>
+          </div>
+          <div class="ind-toggles">
+            <label class="ind-toggle" id="tog-rsi"><input type="checkbox" value="rsi"><span class="ind-dot" style="color:#e6b800"></span>RSI</label>
+            <label class="ind-toggle" id="tog-macd"><input type="checkbox" value="macd"><span class="ind-dot" style="color:#a371f7"></span>MACD</label>
+            <label class="ind-toggle" id="tog-ma50"><input type="checkbox" value="sma50"><span class="ind-dot" style="color:#f0883e"></span>MA50</label>
+            <label class="ind-toggle" id="tog-ma200"><input type="checkbox" value="sma200"><span class="ind-dot" style="color:#58a6ff"></span>MA200</label>
+            <label class="ind-toggle" id="tog-bb"><input type="checkbox" value="bb"><span class="ind-dot" style="color:#6e7681"></span>BBands</label>
+          </div>
+        </div>
+
+        <!-- Main candlestick chart -->
+        <div id="main-chart" class="chart-wrap" style="height:380px"></div>
+
+        <!-- RSI sub-chart -->
+        <div id="rsi-pane" class="sub-chart" style="display:none">
+          <div class="sub-chart-label">RSI (14)</div>
+          <div id="rsi-chart" class="chart-wrap" style="height:120px"></div>
+        </div>
+
+        <!-- MACD sub-chart -->
+        <div id="macd-pane" class="sub-chart" style="display:none">
+          <div class="sub-chart-label">MACD (12,26,9)</div>
+          <div id="macd-chart" class="chart-wrap" style="height:120px"></div>
+        </div>
+      </div>
+
+      <!-- Announcements -->
+      <div class="card" id="ann-card" style="display:none">
+        <div class="card-title">Recent Announcements</div>
+        <ul class="announcement-list" id="ann-list"></ul>
+      </div>
+    </div>
+
+    <!-- Stats + prompt column -->
+    <div>
+      <!-- Key Stats -->
+      <div class="card" style="margin-bottom:12px">
+        <div class="card-title">Key Stats</div>
+        <div class="stats-grid" id="stats-grid">
+          <div class="stat-row"><span class="stat-label">LDCP</span><span class="stat-value" id="s-ldcp">—</span></div>
+          <div class="stat-row"><span class="stat-label">Open</span><span class="stat-value" id="s-open">—</span></div>
+          <div class="stat-row"><span class="stat-label">High</span><span class="stat-value" id="s-high">—</span></div>
+          <div class="stat-row"><span class="stat-label">Low</span><span class="stat-value" id="s-low">—</span></div>
+          <div class="stat-row"><span class="stat-label">Volume</span><span class="stat-value" id="s-vol">—</span></div>
+          <div class="stat-row"><span class="stat-label">Sector</span><span class="stat-value" id="s-sec" style="font-size:12px">—</span></div>
+        </div>
+      </div>
+
+      <!-- Fundamentals -->
+      <div class="card" style="margin-bottom:12px">
+        <div class="card-title">Fundamentals</div>
+        <div id="fund-content">
+          <div class="fund-row"><span class="stat-label">P/E</span><span class="stat-value" id="f-pe">—</span></div>
+          <div class="fund-row"><span class="stat-label">EPS</span><span class="stat-value" id="f-eps">—</span></div>
+          <div class="fund-row"><span class="stat-label">Mkt Cap</span><span class="stat-value" id="f-mcap">—</span></div>
+          <div class="fund-row"><span class="stat-label">Div Yield</span><span class="stat-value" id="f-yield">—</span></div>
+          <div class="fund-row"><span class="stat-label">Free Float</span><span class="stat-value" id="f-float">—</span></div>
+          <div class="fund-row"><span class="stat-label">Shares</span><span class="stat-value" id="f-shares">—</span></div>
+          <div class="fund-row"><span class="stat-label">52W High</span><span class="stat-value pos" id="f-52h">—</span></div>
+          <div class="fund-row"><span class="stat-label">52W Low</span><span class="stat-value neg" id="f-52l">—</span></div>
+        </div>
+        <!-- Last Payout (shown when data available) -->
+        <div id="payout-section" style="display:none;margin-top:8px;padding-top:8px;border-top:1px solid var(--border)">
+          <div style="font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;margin-bottom:6px">Last Payout</div>
+          <div class="fund-row"><span class="stat-label">Amount</span><span class="stat-value pos" id="f-div-amt">—</span></div>
+          <div class="fund-row"><span class="stat-label">Type</span><span class="stat-value" id="f-div-type">—</span></div>
+          <div class="fund-row" style="border-bottom:none"><span class="stat-label">Ex-Date</span><span class="stat-value" id="f-div-date">—</span></div>
+        </div>
+      </div>
+
+      <!-- Indicators -->
+      <div class="card" style="margin-bottom:12px">
+        <div class="card-title">Indicators (Latest)</div>
+        <div class="stats-grid">
+          <div class="stat-row"><span class="stat-label">RSI</span><span class="stat-value" id="i-rsi">—</span></div>
+          <div class="stat-row"><span class="stat-label">MA50</span><span class="stat-value" id="i-ma50">—</span></div>
+          <div class="stat-row"><span class="stat-label">MA200</span><span class="stat-value" id="i-ma200">—</span></div>
+          <div class="stat-row"><span class="stat-label">MA Signal</span><span class="stat-value" id="i-signal">—</span></div>
+        </div>
+      </div>
+
+      <button id="btn-copy-prompt" class="btn-copy" style="width:100%;justify-content:center;margin-bottom:12px">
+        ⊕ Copy AI Prompt
+      </button>
+
+      <div style="font-size:11px;color:var(--muted);text-align:center">
+        Paste into Claude Code for AI analysis
+      </div>
+    </div>
+
+  </div>
+</main>
+
+<script src="https://unpkg.com/lightweight-charts@4.1.3/dist/lightweight-charts.standalone.production.js"></script>
+<script src="/static/app.js"></script>
+<script>
+const SYMBOL = location.pathname.split('/stock/')[1]?.toUpperCase() || '';
+if (!SYMBOL) location.href = '/';
+document.title = `${SYMBOL} — PSX Dashboard`;
+
+// ── Chart setup ────────────────────────────────────────────────────────────
+const mainEl = document.getElementById('main-chart');
+const mainChart = makeChart(mainEl, 380);
+resizeChart(mainChart, mainEl);
+
+let candleSeries = mainChart.addCandlestickSeries({
+  upColor:       '#3fb950',
+  downColor:     '#f85149',
+  borderVisible: false,
+  wickUpColor:   '#3fb950',
+  wickDownColor: '#f85149',
+});
+let ma50Series  = null;
+let ma200Series = null;
+let bbUpperSeries = null, bbMidSeries = null, bbLowerSeries = null;
+
+// RSI chart
+const rsiEl  = document.getElementById('rsi-chart');
+const rsiChart = makeChart(rsiEl, 120, { timeScale: { visible: false } });
+resizeChart(rsiChart, rsiEl);
+rsiChart.priceScale('right').applyOptions({ scaleMargins: { top: 0.1, bottom: 0.1 } });
+const rsiSeries = rsiChart.addLineSeries({
+  color: '#e6b800', lineWidth: 1,
+  priceFormat: { type: 'custom', formatter: v => v?.toFixed(1) },
+});
+// Overbought/oversold lines
+const rsiOBSeries = rsiChart.addLineSeries({ color: 'rgba(248,81,73,.4)', lineWidth: 1, lineStyle: 2 });
+const rsiOSSeries = rsiChart.addLineSeries({ color: 'rgba(63,185,80,.4)',  lineWidth: 1, lineStyle: 2 });
+
+// MACD chart
+const macdEl    = document.getElementById('macd-chart');
+const macdChart = makeChart(macdEl, 120, { timeScale: { visible: false } });
+resizeChart(macdChart, macdEl);
+const macdLineSeries = macdChart.addLineSeries({ color: '#a371f7', lineWidth: 1 });
+const macdSigSeries  = macdChart.addLineSeries({ color: '#f0883e', lineWidth: 1 });
+const macdHistSeries = macdChart.addHistogramSeries({
+  color: '#388bfd',
+  priceFormat: { type: 'volume' },
+});
+
+syncTimeScales(mainChart, rsiChart);
+syncTimeScales(mainChart, macdChart);
+
+// ── State ──────────────────────────────────────────────────────────────────
+let currentTF             = '1M';
+let currentQuote          = {};
+let currentInds           = {};
+let currentFundamentals   = {};
+let currentAnnouncements  = [];
+window.currentFundamentals  = currentFundamentals;
+window.currentAnnouncements = currentAnnouncements;
+let activeInds   = new Set();
+
+// ── Load data ──────────────────────────────────────────────────────────────
+async function loadQuote() {
+  const q = await api(`/api/stock/${SYMBOL}`);
+  currentQuote = q;
+  document.getElementById('sym-symbol').textContent = SYMBOL;
+  document.getElementById('sym-name').textContent   = q.name || '';
+  document.getElementById('sym-price').textContent  = pkr(q.current);
+
+  const cls = colorClass(q.change_pct);
+  const ch  = document.getElementById('sym-change');
+  ch.className   = `price-change ${cls}`;
+  ch.textContent = `${fmtChange(q.change)} (${fmtPct(q.change_pct)})`;
+
+  if (q.sector) {
+    const sec = document.getElementById('sym-sector');
+    sec.textContent  = q.sector;
+    sec.style.display = 'inline';
+  }
+  document.getElementById('s-ldcp').textContent = pkr(q.ldcp);
+  document.getElementById('s-open').textContent = pkr(q.open);
+  document.getElementById('s-high').textContent = pkr(q.high);
+  document.getElementById('s-low').textContent  = pkr(q.low);
+  document.getElementById('s-vol').textContent  = fmtVol(q.volume);
+  document.getElementById('s-sec').textContent  = q.sector || '—';
+}
+
+async function loadChartData(tf) {
+  candleSeries.setData([]);
+  if (tf === '1D') {
+    const { data } = await api(`/api/stock/${SYMBOL}/intraday`);
+    candleSeries.setData(data);
+  } else {
+    const { data } = await api(`/api/stock/${SYMBOL}/history?tf=${tf}`);
+    candleSeries.setData(data.filter(d => d.open && d.close));
+  }
+  mainChart.timeScale().fitContent();
+
+  // Reload indicators
+  if (activeInds.size > 0) {
+    await loadIndicators(tf);
+  }
+}
+
+async function loadIndicators(tf) {
+  const types = [...activeInds].join(',');
+  if (!types) return;
+
+  const indTf = tf === '1D' ? '1M' : tf;  // use daily data for indicators
+  const data  = await api(`/api/stock/${SYMBOL}/indicators?types=${types}&tf_override=${indTf}`).catch(() => ({}));
+  currentInds = data;
+
+  updateIndicatorDisplays(data);
+
+  if (data.rsi && activeInds.has('rsi')) {
+    rsiSeries.setData(data.rsi.filter(d => d.value != null));
+    // Set overbought/oversold reference lines
+    const times = data.rsi.map(d => d.time);
+    if (times.length) {
+      rsiOBSeries.setData([{ time: times[0], value: 70 }, { time: times.at(-1), value: 70 }]);
+      rsiOSSeries.setData([{ time: times[0], value: 30 }, { time: times.at(-1), value: 30 }]);
+    }
+  }
+
+  if (data.macd && activeInds.has('macd')) {
+    macdLineSeries.setData(data.macd.map(d => ({ time: d.time, value: d.macd })).filter(d => d.value != null));
+    macdSigSeries.setData( data.macd.map(d => ({ time: d.time, value: d.signal })).filter(d => d.value != null));
+    macdHistSeries.setData(data.macd.map(d => ({
+      time: d.time, value: d.histogram,
+      color: (d.histogram ?? 0) >= 0 ? 'rgba(63,185,80,.6)' : 'rgba(248,81,73,.6)'
+    })).filter(d => d.value != null));
+  }
+
+  if (data.sma50 && activeInds.has('sma50')) {
+    if (!ma50Series) {
+      ma50Series = mainChart.addLineSeries({ color: '#f0883e', lineWidth: 1, priceLineVisible: false });
+    }
+    ma50Series.setData(data.sma50.filter(d => d.value != null));
+  } else if (!activeInds.has('sma50') && ma50Series) {
+    mainChart.removeSeries(ma50Series); ma50Series = null;
+  }
+
+  if (data.sma200 && activeInds.has('sma200')) {
+    if (!ma200Series) {
+      ma200Series = mainChart.addLineSeries({ color: '#58a6ff', lineWidth: 1, priceLineVisible: false });
+    }
+    ma200Series.setData(data.sma200.filter(d => d.value != null));
+  } else if (!activeInds.has('sma200') && ma200Series) {
+    mainChart.removeSeries(ma200Series); ma200Series = null;
+  }
+
+  if (data.bb && activeInds.has('bb')) {
+    if (!bbUpperSeries) {
+      const bbOpts = { color: 'rgba(110,118,129,.6)', lineWidth: 1, priceLineVisible: false };
+      bbUpperSeries = mainChart.addLineSeries(bbOpts);
+      bbMidSeries   = mainChart.addLineSeries({ ...bbOpts, lineStyle: 2 });
+      bbLowerSeries = mainChart.addLineSeries(bbOpts);
+    }
+    bbUpperSeries.setData(data.bb.map(d => ({ time: d.time, value: d.upper })).filter(d => d.value != null));
+    bbMidSeries.setData(  data.bb.map(d => ({ time: d.time, value: d.mid   })).filter(d => d.value != null));
+    bbLowerSeries.setData(data.bb.map(d => ({ time: d.time, value: d.lower })).filter(d => d.value != null));
+  } else if (!activeInds.has('bb') && bbUpperSeries) {
+    mainChart.removeSeries(bbUpperSeries);
+    mainChart.removeSeries(bbMidSeries);
+    mainChart.removeSeries(bbLowerSeries);
+    bbUpperSeries = bbMidSeries = bbLowerSeries = null;
+  }
+}
+
+function updateIndicatorDisplays(data) {
+  const rsiLast  = data.rsi?.at(-1)?.value;
+  const ma50Last = data.sma50?.at(-1)?.value;
+  const ma200Last= data.sma200?.at(-1)?.value;
+  const price    = currentQuote.current;
+
+  document.getElementById('i-rsi').textContent = rsiLast != null
+    ? rsiLast.toFixed(1)
+    : '—';
+
+  document.getElementById('i-ma50').textContent = ma50Last != null
+    ? pkr(ma50Last) : '—';
+  document.getElementById('i-ma200').textContent = ma200Last != null
+    ? pkr(ma200Last) : '—';
+
+  if (price && ma50Last && ma200Last) {
+    const a50  = price > ma50Last;
+    const a200 = price > ma200Last;
+    const sig  = a50 && a200 ? 'Bullish' : (!a50 && !a200) ? 'Bearish' : 'Mixed';
+    const cls  = sig === 'Bullish' ? 'pos' : sig === 'Bearish' ? 'neg' : 'neu';
+    const el   = document.getElementById('i-signal');
+    el.textContent = sig;
+    el.className   = `stat-value ${cls}`;
+  }
+}
+
+// ── Watchlist button ───────────────────────────────────────────────────────
+const wlBtn = document.getElementById('btn-watchlist');
+wlBtn.addEventListener('click', async () => {
+  const inWL = wlBtn.dataset.inWatchlist === '1';
+  if (inWL) {
+    await fetch(`/api/watchlist/${SYMBOL}`, { method: 'DELETE' });
+    wlBtn.textContent       = '+ Watchlist';
+    wlBtn.dataset.inWatchlist = '0';
+  } else {
+    await fetch('/api/watchlist', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ symbol: SYMBOL }),
+    });
+    wlBtn.textContent       = '✓ In Watchlist';
+    wlBtn.dataset.inWatchlist = '1';
+  }
+});
+
+async function checkWatchlist() {
+  const { data } = await api('/api/watchlist');
+  const inWL = data.some(r => r.symbol === SYMBOL);
+  wlBtn.textContent       = inWL ? '✓ In Watchlist' : '+ Watchlist';
+  wlBtn.dataset.inWatchlist = inWL ? '1' : '0';
+}
+
+// ── Copy AI prompt ─────────────────────────────────────────────────────────
+document.getElementById('btn-copy-prompt').addEventListener('click', function () {
+  copyPromptButton(this, currentQuote, currentInds, currentFundamentals, currentAnnouncements);
+});
+
+// ── Timeframe selector ─────────────────────────────────────────────────────
+document.getElementById('tf-group').addEventListener('click', e => {
+  const btn = e.target.closest('.tf-btn');
+  if (!btn) return;
+  document.querySelectorAll('.tf-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  currentTF = btn.dataset.tf;
+  loadChartData(currentTF);
+});
+
+// ── Indicator toggles ──────────────────────────────────────────────────────
+document.querySelectorAll('.ind-toggle').forEach(label => {
+  label.addEventListener('click', () => {
+    const input = label.querySelector('input');
+    input.checked = !input.checked;
+    const ind = input.value;
+    label.classList.toggle('on', input.checked);
+
+    if (input.checked) {
+      activeInds.add(ind);
+    } else {
+      activeInds.delete(ind);
+    }
+
+    // Show/hide sub-panes
+    document.getElementById('rsi-pane').style.display  = activeInds.has('rsi')  ? 'block' : 'none';
+    document.getElementById('macd-pane').style.display = activeInds.has('macd') ? 'block' : 'none';
+
+    loadIndicators(currentTF);
+  });
+});
+
+// ── Fundamentals ──────────────────────────────────────────────────────────
+async function loadFundamentals() {
+  try {
+    const data = await api(`/api/stock/${SYMBOL}/fundamentals`);
+    currentFundamentals = data;
+    window.currentFundamentals = data;
+
+    const fmt = (v, suffix = '') => v != null ? v + suffix : '—';
+    const fmtMn = v => v != null ? 'PKR ' + _intFmt.format(Math.round(v)) + ' mn' : '—';
+
+    document.getElementById('f-pe').textContent     = fmt(data.pe);
+    document.getElementById('f-eps').textContent    = data.eps != null ? 'PKR ' + data.eps : '—';
+    document.getElementById('f-mcap').textContent   = fmtMn(data.market_cap_pkr_mn);
+    document.getElementById('f-yield').textContent  = fmt(data.dividend_yield_pct, '%');
+    document.getElementById('f-float').textContent  = fmt(data.free_float_pct, '%');
+    document.getElementById('f-shares').textContent = data.shares_outstanding != null
+      ? fmtVol(data.shares_outstanding) : '—';
+
+    if (data.range_52w) {
+      document.getElementById('f-52h').textContent = pkr(data.range_52w.high);
+      document.getElementById('f-52l').textContent = pkr(data.range_52w.low);
+    }
+
+    const lp = data.last_payout;
+    if (lp && lp.amount != null) {
+      document.getElementById('payout-section').style.display = 'block';
+      document.getElementById('f-div-amt').textContent  = lp.amount + '%';
+      document.getElementById('f-div-type').textContent = lp.type
+        ? lp.type.charAt(0).toUpperCase() + lp.type.slice(1) : '—';
+      document.getElementById('f-div-date').textContent = lp.ex_date || '—';
+    }
+  } catch (e) {
+    // Fundamentals unavailable — silently leave dashes
+  }
+}
+
+// ── Announcements ──────────────────────────────────────────────────────────
+const _ANN_BADGE = {
+  result:       ['badge-ann-result',   'Results'],
+  board_meeting:['badge-ann-board',    'Board'],
+  dividend:     ['badge-ann-dividend', 'Dividend'],
+  bonus:        ['badge-ann-bonus',    'Bonus'],
+  right:        ['badge-ann-right',    'Rights'],
+  other:        ['badge-ann-other',    'Other'],
+};
+
+async function loadAnnouncements() {
+  try {
+    const { data } = await api(`/api/stock/${SYMBOL}/announcements`);
+    currentAnnouncements = data;
+    window.currentAnnouncements = data;
+    if (!data.length) return;
+    const card = document.getElementById('ann-card');
+    const list = document.getElementById('ann-list');
+    card.style.display = 'block';
+    list.innerHTML = data.slice(0, 12).map(a => {
+      const [badgeCls, badgeLabel] = _ANN_BADGE[a.type] || _ANN_BADGE.other;
+      const pdfLink = a.pdf_url
+        ? `<a class="ann-pdf-link" href="${a.pdf_url}" target="_blank" rel="noopener">PDF ↗</a>`
+        : '';
+      const pdfNote = (a.pdf_text_status === 'extracted' && a.pdf_text)
+        ? `<div style="font-size:11px;color:var(--muted);margin-top:3px;padding:4px 6px;background:var(--surface2);border-radius:4px;border-left:2px solid var(--accent)">
+             ${a.pdf_text.slice(0, 200).replace(/</g,'&lt;').replace(/\n/g,' ')}…
+           </div>` : '';
+      return `<li>
+        <div class="ann-meta">
+          <span class="ann-date">${a.date}</span>
+          <span class="badge ${badgeCls}" style="font-size:10px;padding:1px 6px;border-radius:3px">${badgeLabel}</span>
+          ${pdfLink}
+        </div>
+        <div class="ann-title">${a.title}</div>
+        ${pdfNote}
+      </li>`;
+    }).join('');
+  } catch {}
+}
+
+// ── Boot ───────────────────────────────────────────────────────────────────
+Promise.all([
+  loadQuote(),
+  loadChartData(currentTF),
+  loadFundamentals(),
+  loadAnnouncements(),
+  checkWatchlist(),
+  api('/api/status').then(d => updateStatusBadge(d.status)),
+]);
+
+// Live updates
+new LiveUpdater(msg => {
+  if (msg.type !== 'prices') return;
+  updateStatusBadge(msg.status);
+  const snap = (msg.data || []).find(r => r.symbol === SYMBOL);
+  if (snap) {
+    currentQuote = { ...currentQuote, ...snap };
+    document.getElementById('sym-price').textContent = pkr(snap.current);
+    const cls = colorClass(snap.change_pct);
+    const ch = document.getElementById('sym-change');
+    ch.className   = `price-change ${cls}`;
+    ch.textContent = `${fmtChange(snap.change)} (${fmtPct(snap.change_pct)})`;
+  }
+});
+</script>
+</body>
+</html>

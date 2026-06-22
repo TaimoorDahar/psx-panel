@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PSX Watchlist</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <style>
+    .signals-cell { display: flex; flex-wrap: wrap; gap: 3px; }
+    .empty-state {
+      text-align: center; padding: 60px 20px;
+      color: var(--muted); font-size: 15px;
+    }
+    .empty-state div { margin-bottom: 8px; }
+  </style>
+</head>
+<body>
+
+<nav class="navbar">
+  <a class="nav-brand" href="/"><span>PSX</span> Dashboard</a>
+  <div class="nav-links">
+    <a href="/">Market</a>
+    <a href="/screener">Screener</a>
+    <a href="/watchlist">Watchlist</a>
+  </div>
+  <div class="nav-right">
+    <span class="status-badge closed">Market Closed</span>
+    <span class="clock"></span>
+  </div>
+</nav>
+
+<main class="container">
+  <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:20px;flex-wrap:wrap;gap:12px">
+    <div class="page-title" style="margin-bottom:0">Watchlist</div>
+    <div id="last-updated" style="font-size:12px;color:var(--muted)"></div>
+  </div>
+
+  <!-- Add symbol -->
+  <div class="card" style="margin-bottom:16px">
+    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+      <div class="add-row" style="margin-bottom:0">
+        <input type="text" id="add-input" placeholder="SYMBOL (e.g. HBL)" maxlength="12" autocomplete="off">
+        <button id="btn-add" class="btn btn-primary">Add</button>
+      </div>
+      <span id="add-msg" style="font-size:13px;color:var(--muted)"></span>
+    </div>
+  </div>
+
+  <!-- Watchlist table -->
+  <div class="card" id="wl-card">
+    <div id="wl-empty" class="empty-state" style="display:none">
+      <div>Your watchlist is empty</div>
+      <div style="font-size:13px">Add symbols above, or from any stock detail page</div>
+    </div>
+    <div style="overflow-x:auto" id="wl-table-wrap">
+      <table class="data-table" id="wl-table">
+        <thead>
+          <tr>
+            <th>Symbol</th>
+            <th>Name</th>
+            <th>Sector</th>
+            <th class="r">Price</th>
+            <th class="r">LDCP</th>
+            <th class="r">Change</th>
+            <th class="r">Change %</th>
+            <th class="r">Volume</th>
+            <th>Signals</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody id="wl-body">
+          <tr class="loading-row"><td colspan="10"><span class="spinner"></span></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div style="margin-top:12px;font-size:11px;color:var(--muted)">
+    Signal badges: <span class="badge badge-green">MA50 ↑</span> MA crossover up &nbsp;
+    <span class="badge badge-red">MA50 ↓</span> MA crossover down &nbsp;
+    <span class="badge badge-yellow">Vol 2×</span> volume spike &gt;2× avg &nbsp;
+    <span class="badge badge-blue">+X%</span> daily move &gt;3%
+  </div>
+</main>
+
+<script src="/static/app.js"></script>
+<script>
+let _data = [];
+
+function signalBadge(sig) {
+  if (sig.includes('↑')) return `<span class="badge badge-green">${sig}</span>`;
+  if (sig.includes('↓')) return `<span class="badge badge-red">${sig}</span>`;
+  if (sig.includes('×')) return `<span class="badge badge-yellow">${sig}</span>`;
+  if (sig.startsWith('+')) return `<span class="badge badge-blue">${sig}</span>`;
+  return `<span class="badge badge-red">${sig}</span>`;
+}
+
+function renderWatchlist(data) {
+  const tbody = document.getElementById('wl-body');
+  const empty = document.getElementById('wl-empty');
+  const wrap  = document.getElementById('wl-table-wrap');
+
+  if (!data.length) {
+    empty.style.display = 'block';
+    wrap.style.display  = 'none';
+    return;
+  }
+  empty.style.display = 'none';
+  wrap.style.display  = '';
+
+  tbody.innerHTML = data.map(r => {
+    const cls   = colorClass(r.change_pct);
+    const sigs  = (r.signals || []).map(signalBadge).join('');
+    return `<tr>
+      <td><a href="/stock/${r.symbol}">${r.symbol}</a></td>
+      <td style="color:var(--muted);max-width:150px;overflow:hidden;text-overflow:ellipsis">${r.name || '—'}</td>
+      <td style="color:var(--muted);font-size:12px;max-width:100px;overflow:hidden;text-overflow:ellipsis">${r.sector || '—'}</td>
+      <td class="r">${pkr(r.current)}</td>
+      <td class="r" style="color:var(--muted)">${pkr(r.ldcp)}</td>
+      <td class="r ${cls}">${fmtChange(r.change)}</td>
+      <td class="r ${cls}">${fmtPct(r.change_pct)}</td>
+      <td class="r">${fmtVol(r.volume)}</td>
+      <td><div class="signals-cell">${sigs || '<span style="color:var(--muted);font-size:12px">—</span>'}</div></td>
+      <td>
+        <button class="btn btn-danger" style="font-size:11px;padding:3px 8px"
+                onclick="removeSymbol('${r.symbol}')">Remove</button>
+      </td>
+    </tr>`;
+  }).join('');
+
+  document.getElementById('last-updated').textContent =
+    `Updated ${new Date().toLocaleTimeString('en-US', { timeZone: 'Asia/Karachi', hour12: false })} PKT`;
+}
+
+async function loadWatchlist() {
+  const { data, market_status } = await api('/api/watchlist');
+  _data = data;
+  updateStatusBadge(market_status);
+  renderWatchlist(data);
+}
+
+async function addSymbol() {
+  const input = document.getElementById('add-input');
+  const msg   = document.getElementById('add-msg');
+  const sym   = input.value.trim().toUpperCase();
+  if (!sym) return;
+
+  msg.textContent = 'Adding…';
+  try {
+    await fetch('/api/watchlist', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ symbol: sym }),
+    });
+    input.value   = '';
+    msg.textContent = `✓ ${sym} added`;
+    await loadWatchlist();
+    setTimeout(() => { msg.textContent = ''; }, 2000);
+  } catch (e) {
+    msg.textContent = `Error: ${e.message}`;
+    msg.style.color = 'var(--red)';
+  }
+}
+
+async function removeSymbol(sym) {
+  await fetch(`/api/watchlist/${sym}`, { method: 'DELETE' });
+  await loadWatchlist();
+}
+
+// Add button + Enter key
+document.getElementById('btn-add').addEventListener('click', addSymbol);
+document.getElementById('add-input').addEventListener('keydown', e => {
+  if (e.key === 'Enter') addSymbol();
+});
+
+// WebSocket live updates
+new LiveUpdater(msg => {
+  if (msg.type !== 'prices') return;
+  updateStatusBadge(msg.status);
+  // Update prices in-place
+  const snapBySymbol = Object.fromEntries((msg.data || []).map(r => [r.symbol, r]));
+  _data = _data.map(r => ({
+    ...r,
+    ...(snapBySymbol[r.symbol] || {}),
+    signals: r.signals,   // preserve signals (recomputed on server)
+  }));
+  renderWatchlist(_data);
+});
+
+// Auto-refresh signals every 5 min
+setInterval(loadWatchlist, 5 * 60 * 1000);
+
+loadWatchlist();
+</script>
+</body>
+</html>

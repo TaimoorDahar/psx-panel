@@ -1,0 +1,104 @@
+{% extends "base.html" %}
+{% block title %}Market Overview — PSX Panel{% endblock %}
+{% block nav_market %}active{% endblock %}
+
+{% block content %}
+<!-- ── Top strip ─────────────────────────────────────────────────────── -->
+<div class="page-header">
+  <h1 class="page-title">Market Overview</h1>
+  <span class="last-updated" id="last-updated">—</span>
+</div>
+
+<!-- ── Index cards ───────────────────────────────────────────────────── -->
+<div class="index-cards" id="index-cards">
+  <div class="index-card skeleton" data-code="KSE100">
+    <div class="idx-label">KSE-100</div>
+    <div class="idx-value">—</div>
+    <div class="idx-change">—</div>
+  </div>
+  <div class="index-card skeleton" data-code="KSE100PR">
+    <div class="idx-label">KSE-100 PR</div>
+    <div class="idx-value">—</div>
+    <div class="idx-change">—</div>
+  </div>
+  <div class="index-card skeleton" data-code="ALLSHR">
+    <div class="idx-label">All Share</div>
+    <div class="idx-value">—</div>
+    <div class="idx-change">—</div>
+  </div>
+  <div class="index-card skeleton" data-code="KSE30">
+    <div class="idx-label">KSE-30</div>
+    <div class="idx-value">—</div>
+    <div class="idx-change">—</div>
+  </div>
+</div>
+
+<!-- ── KSE-100 intraday chart ─────────────────────────────────────────── -->
+<div class="card chart-card">
+  <div class="card-header">
+    <span>KSE-100 Intraday</span>
+    <div class="chart-tabs" id="kse-tabs">
+      <button class="tab active" data-range="1D">1D</button>
+      <button class="tab"        data-range="1W">1W</button>
+      <button class="tab"        data-range="1M">1M</button>
+      <button class="tab"        data-range="1Y">1Y</button>
+    </div>
+  </div>
+  <div id="kse100-chart" class="chart-container"></div>
+</div>
+
+<!-- ── Breadth bar ───────────────────────────────────────────────────── -->
+<div class="card breadth-card">
+  <div class="card-header"><span>Market Breadth</span></div>
+  <div class="breadth-bar-wrap">
+    <div class="breadth-bar">
+      <div class="bar-adv"  id="bar-adv"></div>
+      <div class="bar-unch" id="bar-unch"></div>
+      <div class="bar-dec"  id="bar-dec"></div>
+    </div>
+    <div class="breadth-labels">
+      <span class="adv-label">▲ <span id="adv-count">—</span> Advances</span>
+      <span class="unch-label"><span id="unch-count">—</span> Unchanged</span>
+      <span class="dec-label">▼ <span id="dec-count">—</span> Declines</span>
+    </div>
+  </div>
+</div>
+
+<!-- ── Sector heatmap ───────────────────────────────────────────────── -->
+<div class="card">
+  <div class="card-header"><span>Sector Performance</span></div>
+  <div class="sector-grid" id="sector-grid"></div>
+</div>
+
+<!-- ── Mover tables ──────────────────────────────────────────────────── -->
+<div class="mover-grid">
+  <div class="card">
+    <div class="card-header"><span>Top Gainers</span></div>
+    <table class="mover-table" id="tbl-gainers">
+      <thead><tr><th>Symbol</th><th>Price</th><th>Chg%</th><th>Vol</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <div class="card-header"><span>Top Losers</span></div>
+    <table class="mover-table" id="tbl-losers">
+      <thead><tr><th>Symbol</th><th>Price</th><th>Chg%</th><th>Vol</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <div class="card-header"><span>Top Volume</span></div>
+    <table class="mover-table" id="tbl-volume">
+      <thead><tr><th>Symbol</th><th>Price</th><th>Chg%</th><th>Vol</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
+<script src="/static/js/market.js"></script>
+{% endblock %}

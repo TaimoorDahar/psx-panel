@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PSX Dashboard — Market Overview</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+
+<nav class="navbar">
+  <a class="nav-brand" href="/"><span>PSX</span> Dashboard</a>
+  <div class="nav-links">
+    <a href="/">Market</a>
+    <a href="/screener">Screener</a>
+    <a href="/watchlist">Watchlist</a>
+  </div>
+  <div class="nav-right">
+    <a href="/api/health?full=true" target="_blank" id="health-badge"
+       title="Data quality — click for full report"
+       style="text-decoration:none">
+      <span class="health-dot" id="health-dot"></span>
+      <span class="health-label" id="health-label">…</span>
+    </a>
+    <span class="status-badge closed" id="market-status-badge">Market Closed</span>
+    <span class="clock"></span>
+  </div>
+</nav>
+
+<main class="container">
+
+  <!-- KSE-100 hero -->
+  <div class="card" style="margin-bottom:16px">
+    <div class="overview-hero">
+
+      <div class="hero-stat">
+        <span class="hero-label">KSE-100 Index</span>
+        <span id="kse-value" class="hero-value">—</span>
+        <span id="kse-change" class="hero-change neu">—</span>
+      </div>
+
+      <div class="hero-stat" style="justify-content:center">
+        <div class="ad-bar">
+          <div class="ad-bar-labels">
+            <span class="pos" id="adv-count">— Advances</span>
+            <span id="unch-count" class="neu">—</span>
+            <span class="neg" id="dec-count">Declines —</span>
+          </div>
+          <div class="ad-bar-track">
+            <div class="ad-bar-adv" id="adv-bar" style="width:50%"></div>
+            <div class="ad-bar-dec" id="dec-bar" style="width:50%"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="hero-stat" style="align-items:flex-end">
+        <span class="hero-label">Other Indices</span>
+        <div id="other-indices" style="font-size:13px;color:var(--muted)">—</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- KSE-100 intraday chart -->
+  <div class="card" style="margin-bottom:16px">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+      <span class="card-title" style="margin-bottom:0">KSE-100 Intraday</span>
+      <span id="chart-note" style="font-size:11px;color:var(--muted)"></span>
+    </div>
+    <div id="kse-chart" class="chart-wrap" style="height:260px"></div>
+  </div>
+
+  <!-- Sector heatmap -->
+  <div class="card" style="margin-bottom:16px">
+    <div class="card-title">Sector Performance</div>
+    <div id="heatmap" class="heatmap"></div>
+  </div>
+
+  <!-- Top movers tabs -->
+  <div class="card">
+    <div class="tabs">
+      <button class="tab-btn active" data-tab="gainers">Top Gainers</button>
+      <button class="tab-btn"        data-tab="losers">Top Losers</button>
+      <button class="tab-btn"        data-tab="volume">Most Active</button>
+    </div>
+
+    <div id="tab-gainers" class="tab-pane active">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Symbol</th>
+            <th>Name</th>
+            <th class="r">Price</th>
+            <th class="r">Change</th>
+            <th class="r">Change %</th>
+            <th class="r">Volume</th>
+          </tr>
+        </thead>
+        <tbody id="tbl-gainers"><tr class="loading-row"><td colspan="6"><span class="spinner"></span></td></tr></tbody>
+      </table>
+    </div>
+
+    <div id="tab-losers" class="tab-pane">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Symbol</th>
+            <th>Name</th>
+            <th class="r">Price</th>
+            <th class="r">Change</th>
+            <th class="r">Change %</th>
+            <th class="r">Volume</th>
+          </tr>
+        </thead>
+        <tbody id="tbl-losers"><tr class="loading-row"><td colspan="6"><span class="spinner"></span></td></tr></tbody>
+      </table>
+    </div>
+
+    <div id="tab-volume" class="tab-pane">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Symbol</th>
+            <th>Name</th>
+            <th class="r">Price</th>
+            <th class="r">Change %</th>
+            <th class="r">Volume</th>
+          </tr>
+        </thead>
+        <tbody id="tbl-volume"><tr class="loading-row"><td colspan="5"><span class="spinner"></span></td></tr></tbody>
+      </table>
+    </div>
+  </div>
+
+</main>
+
+<script src="https://unpkg.com/lightweight-charts@4.1.3/dist/lightweight-charts.standalone.production.js"></script>
+<script src="/static/app.js"></script>
+<script>
+// ── KSE-100 intraday chart ─────────────────────────────────────────────────
+const chartEl = document.getElementById('kse-chart');
+const chart   = makeChart(chartEl, 260);
+resizeChart(chart, chartEl);
+
+const areaSeries = chart.addAreaSeries({
+  lineColor:    '#388bfd',
+  topColor:     'rgba(56,139,253,0.25)',
+  bottomColor:  'rgba(56,139,253,0.02)',
+  lineWidth:    2,
+  priceFormat:  { type: 'custom', formatter: v => _intFmt.format(v) },
+});
+
+async function loadKSEChart() {
+  const { data } = await api('/api/kse100/intraday');
+  if (!data.length) {
+    document.getElementById('chart-note').textContent = 'No intraday data yet — market may be closed';
+    return;
+  }
+  areaSeries.setData(data.map(d => ({ time: d.time, value: d.value })));
+  chart.timeScale().fitContent();
+}
+
+// ── Overview stats ─────────────────────────────────────────────────────────
+async function loadOverview() {
+  const d = await api('/api/overview');
+  updateStatusBadge(d.market_status);
+
+  const kse = d.kse100;
+  if (kse) {
+    document.getElementById('kse-value').textContent = _intFmt.format(kse.value);
+    const cls = colorClass(kse.change_pct);
+    document.getElementById('kse-change').className = `hero-change ${cls}`;
+    document.getElementById('kse-change').textContent =
+      `${fmtChange(kse.change)} (${fmtPct(kse.change_pct)})`;
+  }
+
+  const total = d.total || 1;
+  const advPct = ((d.advances / total) * 100).toFixed(1);
+  const decPct = ((d.declines / total) * 100).toFixed(1);
+  document.getElementById('adv-count').textContent  = `${d.advances} Advances`;
+  document.getElementById('dec-count').textContent  = `Declines ${d.declines}`;
+  document.getElementById('unch-count').textContent = `${d.unchanged} Unchanged`;
+  document.getElementById('adv-bar').style.width    = advPct + '%';
+  document.getElementById('dec-bar').style.width    = decPct + '%';
+
+  // Other indices
+  const others = (d.indices || []).filter(i => i.code !== 'KSE100').slice(0, 4);
+  document.getElementById('other-indices').innerHTML = others.map(i =>
+    `<div style="margin-bottom:4px">
+       <span style="color:var(--muted);margin-right:6px">${i.code}</span>
+       <span style="font-weight:600;font-variant-numeric:tabular-nums">${_intFmt.format(i.value)}</span>
+       <span class="${colorClass(i.change_pct)}" style="margin-left:6px;font-size:12px">${fmtPct(i.change_pct)}</span>
+     </div>`
+  ).join('') || '—';
+}
+
+// ── Sector heatmap ─────────────────────────────────────────────────────────
+async function loadSectors() {
+  const { data } = await api('/api/sectors');
+  const hm = document.getElementById('heatmap');
+  if (!data.length) { hm.textContent = 'No sector data'; return; }
+  hm.innerHTML = data.map(s => {
+    const pct    = s.avg_change_pct || 0;
+    const intens = Math.min(Math.abs(pct) / 5, 1);
+    const isPos  = pct >= 0;
+    const alpha  = (0.15 + intens * 0.65).toFixed(2);
+    const bg = isPos
+      ? `rgba(63,185,80,${alpha})`
+      : `rgba(248,81,73,${alpha})`;
+    const cls = colorClass(pct);
+    return `<div class="heatmap-tile" style="background:${bg}"
+                 onclick="location.href='/screener?sector=${encodeURIComponent(s.sector)}'">
+              <div class="heatmap-sector" title="${s.sector}">${s.sector}</div>
+              <div class="heatmap-change ${cls}">${fmtPct(pct)}</div>
+            </div>`;
+  }).join('');
+}
+
+// ── Mover tables ───────────────────────────────────────────────────────────
+function moverRow(r, showVol = false) {
+  const cls = colorClass(r.change_pct);
+  return `<tr>
+    <td><a href="/stock/${r.symbol}">${r.symbol}</a></td>
+    <td style="color:var(--muted);max-width:160px;overflow:hidden;text-overflow:ellipsis">${r.name || '—'}</td>
+    <td class="r">${pkr(r.current)}</td>
+    ${!showVol ? `<td class="r ${cls}">${fmtChange(r.change)}</td>` : ''}
+    <td class="r ${cls}">${fmtPct(r.change_pct)}</td>
+    <td class="r">${fmtVol(r.volume)}</td>
+  </tr>`;
+}
+
+async function loadMovers(type, tbodyId, showVol = false) {
+  const { data } = await api(`/api/movers?type=${type}&n=10`);
+  const tb = document.getElementById(tbodyId);
+  tb.innerHTML = data.length
+    ? data.map(r => moverRow(r, showVol)).join('')
+    : '<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:20px">No data</td></tr>';
+}
+
+// ── Tabs ───────────────────────────────────────────────────────────────────
+let loadedTabs = new Set(['gainers']);
+
+document.querySelectorAll('.tab-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.tab-pane').forEach(p => p.classList.remove('active'));
+    btn.classList.add('active');
+    const tab = btn.dataset.tab;
+    document.getElementById(`tab-${tab}`).classList.add('active');
+    if (!loadedTabs.has(tab)) {
+      loadedTabs.add(tab);
+      const [id, showVol] = tab === 'volume'
+        ? ['tbl-volume', true] : [`tbl-${tab}`, false];
+      loadMovers(tab, id, showVol);
+    }
+  });
+});
+
+// ── WebSocket live updates ─────────────────────────────────────────────────
+new LiveUpdater(msg => {
+  if (msg.type !== 'prices') return;
+  updateStatusBadge(msg.status);
+  if (msg.kse100) {
+    document.getElementById('kse-value').textContent = _intFmt.format(msg.kse100.value);
+    const cls = colorClass(msg.kse100.change_pct);
+    document.getElementById('kse-change').className = `hero-change ${cls}`;
+    document.getElementById('kse-change').textContent =
+      `${fmtChange(msg.kse100.change)} (${fmtPct(msg.kse100.change_pct)})`;
+  }
+  // Reload chart
+  loadKSEChart();
+  // Reload active tab movers
+  loadedTabs.clear();
+  loadMovers('gainers', 'tbl-gainers');
+  loadMovers('losers',  'tbl-losers');
+  loadedTabs.add('gainers');
+});
+
+// ── Auto-refresh (every 60s) ───────────────────────────────────────────────
+setInterval(() => {
+  loadOverview();
+  loadKSEChart();
+  loadSectors();
+  loadMovers('gainers', 'tbl-gainers');
+}, 60000);
+
+// ── Initial load ───────────────────────────────────────────────────────────
+Promise.all([loadOverview(), loadKSEChart(), loadSectors(),
+             loadMovers('gainers', 'tbl-gainers')]);
+
+// ── Health badge ────────────────────────────────────────────────────────────
+async function loadHealth() {
+  try {
+    const d = await fetch('/api/health').then(r => r.json());
+    const dot   = document.getElementById('health-dot');
+    const label = document.getElementById('health-label');
+    const badge = document.getElementById('health-badge');
+    const colors = { green: '#26a69a', yellow: '#f9ca24', red: '#ef5350' };
+    const msgs   = { green: 'Data OK', yellow: 'Data Warning', red: 'Data Error' };
+    dot.style.background = colors[d.overall] || '#888';
+    label.textContent    = msgs[d.overall]   || d.overall;
+    badge.title = `${d.stale?.message || ''} | ${d.history?.message || ''} — click for full report`;
+  } catch (_) {}
+}
+loadHealth();
+setInterval(loadHealth, 120000);
+</script>
+</body>
+</html>
